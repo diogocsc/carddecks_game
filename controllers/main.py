@@ -49,6 +49,9 @@ class Game(http.Controller):
         if not text or not text.strip():
             return text
         
+        # Donation cards already exist in PT and EN; never machine-translate them
+        if 'relationalgames.com/donate' in text:
+            return text
         # Check cache first
         cache_key = f"{target_lang}:{text}"
         if cache_key in _translation_cache:
@@ -57,8 +60,9 @@ class Game(http.Controller):
         # Translate if not in cache
         try:
             translator = Translator()
-            result = translator.translate(text, dest=target_lang)
-            translated_text = result.text
+            protected = text.replace('relationalgames.com', 'RELATIONALGAMESDOTCOM').replace('Relational Games', 'RELATIONALGAMES').replace('Papo a Papo', 'PAPOAPAPO')
+            result = translator.translate(protected, dest=target_lang)
+            translated_text = result.text.replace('Relationshipalgames', 'relationalgames').replace('relationshipalgames', 'relationalgames').replace('relacionalgames', 'relationalgames').replace('Relacional Games', 'Relational Games').replace('Papo para Papo', 'Papo a Papo').replace('RELATIONALGAMESDOTCOM', 'relationalgames.com').replace('RELATIONALGAMES', 'Relational Games').replace('PAPOAPAPO', 'Papo a Papo')
             
             # Store in cache
             _translation_cache[cache_key] = translated_text
@@ -201,15 +205,19 @@ class Game(http.Controller):
             {"game": translated_game}
         )
 
-    @http.route("/game/new", auth="public")
+    @http.route("/game/new", type="http", auth="public", website=True)
     def play_game(self, **kwargs):
         deck_id = kwargs.get("deck_id")
         if not deck_id:
-            return {'warning': {
-                                'title': 'Warning!',
-                                'message': 'Deck not specified'}}
-        Game = http.request.env["carddecks_game.game"]
-        game = Game.sudo().create({"deck": deck_id})
+            return request.render("web.http_error", {
+                "status": 400,
+                "status_message": "Deck not specified",
+                "message": "A deck_id must be provided to start a game."
+            })
+
+        Game = request.env["carddecks_game.game"].sudo()
+        game = Game.create({"deck": int(deck_id)})
+
         return request.redirect('/game?id=%s&start=1' % game.base64_name)
 
     @http.route("/game/special/new", auth="public")
