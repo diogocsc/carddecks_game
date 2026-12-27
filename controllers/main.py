@@ -49,6 +49,9 @@ class Game(http.Controller):
         if not text or not text.strip():
             return text
         
+        # Donation cards already exist in PT and EN; never machine-translate them
+        if 'relationalgames.com/donate' in text:
+            return text
         # Check cache first
         cache_key = f"{target_lang}:{text}"
         if cache_key in _translation_cache:
