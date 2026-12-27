@@ -58,7 +58,7 @@ class Game(http.Controller):
         try:
             translator = Translator()
             result = translator.translate(text, dest=target_lang)
-            translated_text = result.text
+            translated_text = result.text.replace('relacionalgames', 'relationalgames').replace('Relacional Games', 'Relational Games').replace('Papo para Papo', 'Papo a Papo')
             
             # Store in cache
             _translation_cache[cache_key] = translated_text
