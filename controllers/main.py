@@ -57,8 +57,9 @@ class Game(http.Controller):
         # Translate if not in cache
         try:
             translator = Translator()
-            result = translator.translate(text, dest=target_lang)
-            translated_text = result.text.replace('relacionalgames', 'relationalgames').replace('Relacional Games', 'Relational Games').replace('Papo para Papo', 'Papo a Papo')
+            protected = text.replace('relationalgames.com', 'RELATIONALGAMESDOTCOM').replace('Relational Games', 'RELATIONALGAMES').replace('Papo a Papo', 'PAPOAPAPO')
+            result = translator.translate(protected, dest=target_lang)
+            translated_text = result.text.replace('Relationshipalgames', 'relationalgames').replace('relationshipalgames', 'relationalgames').replace('relacionalgames', 'relationalgames').replace('Relacional Games', 'Relational Games').replace('Papo para Papo', 'Papo a Papo').replace('RELATIONALGAMESDOTCOM', 'relationalgames.com').replace('RELATIONALGAMES', 'Relational Games').replace('PAPOAPAPO', 'Papo a Papo')
             
             # Store in cache
             _translation_cache[cache_key] = translated_text
