@@ -1,6 +1,8 @@
 from odoo import http
 from odoo.http import request
 import logging
+import html as html_lib
+import re as re_lib
 from types import SimpleNamespace
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -43,6 +45,15 @@ class Game(http.Controller):
         # Default: English
         _logger.info("No language detected, defaulting to English")
         return 'en'
+
+
+    def _linkify(self, text):
+        if not text:
+            return text
+        escaped = html_lib.escape(text)
+        return re_lib.sub(r'((?:https?://)?(?:www\.)?[\w-]+\.[a-z]{2,}(?:/[^\s<]*)?)',
+            lambda m: '<a href="%s" target="_blank" rel="noopener">%s</a>' % (
+                m.group(1) if m.group(1).startswith('http') else 'https://' + m.group(1), m.group(1)), escaped)
 
     def _translate_text(self, text, target_lang):
         """Single text translation worker function with caching"""
@@ -156,10 +167,12 @@ class Game(http.Controller):
                 
                 # Card wrapper
                 if 'card_text' in translations and game.currentCard:
+                    outer = self
                     class CardWrapper:
                         def __init__(self, original_card, translated_text):
                             self._original_card = original_card
                             self.cardText = translated_text
+                            self.cardText_html = outer._linkify(translated_text)
                         
                         def __getattr__(self, name):
                             return getattr(self._original_card, name)
@@ -175,6 +188,16 @@ class Game(http.Controller):
                 _logger.info(f"Buttons: {wrapped_game.next_card_text}, {wrapped_game.start_game_text}, {wrapped_game.new_game_text}")
             else:
                 _logger.info(f"No translation needed: Translator={Translator is not None}, target_lang={target_lang}")
+                if game.currentCard:
+                    outer = self
+                    class CardWrapper:
+                        def __init__(self, original_card):
+                            self._original_card = original_card
+                            self.cardText = original_card.cardText
+                            self.cardText_html = outer._linkify(original_card.cardText)
+                        def __getattr__(self, name):
+                            return getattr(self._original_card, name)
+                    wrapped_game.currentCard = CardWrapper(game.currentCard)
             
             return wrapped_game
             
