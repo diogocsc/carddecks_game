@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
   <template id="game_template" name="Game">
-    <link rel='stylesheet' href='/carddecks_game/static/src/css/game_styles.css'/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <link rel='stylesheet' href='/carddecks_game/static/src/css/game_styles.css?v=16.0.0.0.4'/>
     <script type="text/javascript" src="/carddecks_game/static/src/js/game_translation.js"></script>
 
       <div class="container">

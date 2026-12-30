@@ -84,6 +84,7 @@
 
 /* Mobile: card and button fill the available screen height */
 @media (max-width: 768px) {
+  body { margin: 0; }
   .container:has(> .card-game-container) {
     max-width: 100%;
     padding-left: 8px;
