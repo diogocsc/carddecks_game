@@ -35,6 +35,13 @@
                      <img t-attf-src="{{game.deck.url}}"
                          t-att-alt="game.deck.category.partner.name" class="card" />
                 </t>
+                <t t-if="not game.deck.url">
+                    <t t-set="en" t-value="((request.context.get('lang') or '').startswith('en'))"/>
+                    <img src="/carddecks_game/static/src/img/relational-games-logo.svg"
+                         t-att-alt="'Relational Games logo' if en else 'Logótipo Relational Games'"
+                         class="card game-cover-logo"
+                         style="object-fit:contain;background:#faf2e4"/>
+                </t>
                 <h2><a t-att-href="'/game?id=%s' % game.base64_name" class="card-button"><t t-out="game.start_game_text"/></a></h2>
             </t>
         </div>
