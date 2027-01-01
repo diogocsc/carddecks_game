@@ -107,6 +107,20 @@ class Game(http.Controller):
                     return getattr(self._original_game, name)
             
             wrapped_game = GameWrapper(game)
+
+            # A deck that only exists in another language (e.g.
+            # Papo a Papo, Portuguese only) is shown as-is, with a
+            # language notice in the template -- never machine
+            # translated into a language it does not exist in.
+            # UI buttons still follow the selected language.
+            deck_available = True
+            is_available = getattr(game.deck, 'is_available_in', None) \
+                if game and game.deck else None
+            if callable(is_available):
+                try:
+                    deck_available = bool(is_available(target_lang))
+                except Exception:
+                    deck_available = True
             
             # Only translate if Translator is available and target language is not English
             if Translator and target_lang != 'en':
@@ -116,11 +130,11 @@ class Game(http.Controller):
                 translation_tasks = []
                 
                 # Task 1: Deck name
-                if game.deck and game.deck.name:
+                if deck_available and game.deck and game.deck.name:
                     translation_tasks.append(('deck_name', game.deck.name))
                 
                 # Task 2: Card text
-                if game.currentCard and game.currentCard.cardText:
+                if deck_available and game.currentCard and game.currentCard.cardText:
                     translation_tasks.append(('card_text', game.currentCard.cardText))
                 
                 # Task 3-5: UI buttons
@@ -199,8 +213,21 @@ class Game(http.Controller):
                             return getattr(self._original_card, name)
                     wrapped_game.currentCard = CardWrapper(game.currentCard)
             
+            if not deck_available and game.currentCard:
+                outer = self
+                class OriginalCardWrapper:
+                    def __init__(self, original_card):
+                        self._original_card = original_card
+                        self.cardText = original_card.cardText
+                        self.cardText_html = outer._linkify(
+                            original_card.cardText)
+                    def __getattr__(self, name):
+                        return getattr(self._original_card, name)
+                wrapped_game.currentCard = OriginalCardWrapper(
+                    game.currentCard)
+
             return wrapped_game
-            
+
         except Exception as e:
             _logger.error(f"Game translation failed: {str(e)}", exc_info=True)
             # Return original game with default button texts

@@ -4,7 +4,7 @@
 
     'name' : 'Card Decks Game',
 
-    'version' : '16.0.0.0.5',
+    'version' : '16.0.0.0.6',
 
     "author": "Diogo Cordeiro",
 
