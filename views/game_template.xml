@@ -8,6 +8,10 @@
       <div class="container">
         <div class="card-game-container">
           <div class="deck-name"><t t-out="game.deck.name"/></div>
+            <t t-set="language_notice" t-value="game.deck.language_notice(request.context.get('lang')) if game.deck else False"/>
+            <div t-if="language_notice" class="language-notice" role="alert" style="text-align:center;margin:0.5rem auto;padding:0.5rem 1rem;max-width:32rem;background:#e8f4f8;border:1px solid #b6dcea;border-radius:0.5rem;color:#075f63">
+              <t t-esc="language_notice"/>
+            </div>
             <t t-if="game.currentCard.url == False and game.currentCard.cardText != False ">
                  <div class="card">
                      <h2><t t-raw="game.currentCard.cardText_html"/></h2>
