@@ -72,9 +72,22 @@ class Game(http.Controller):
         # Translate if not in cache
         try:
             translator = Translator()
-            protected = text.replace('relationalgames.com', 'RELATIONALGAMESDOTCOM').replace('Relational Games', 'RELATIONALGAMES').replace('Papo a Papo', 'PAPOAPAPO')
+            # URLs/domains are never machine-translated: googletrans
+            # can drop or mangle e.g. www.diogocordeiro.pt, so swap
+            # each one for a placeholder and restore it afterwards.
+            urls = []
+            def _stash_url(match):
+                urls.append(match.group(1))
+                return 'URLPLACEHOLDER%d' % (len(urls) - 1)
+            protected = re_lib.sub(
+                r'((?:https?://)?(?:www\.)?[\w-]+\.[a-z]{2,}(?:/[^\s<]*)?)',
+                _stash_url, text)
+            protected = protected.replace('Relational Games', 'RELATIONALGAMES').replace('Papo a Papo', 'PAPOAPAPO')
             result = translator.translate(protected, dest=target_lang)
-            translated_text = result.text.replace('Relationshipalgames', 'relationalgames').replace('relationshipalgames', 'relationalgames').replace('relacionalgames', 'relationalgames').replace('Relacional Games', 'Relational Games').replace('Papo para Papo', 'Papo a Papo').replace('RELATIONALGAMESDOTCOM', 'relationalgames.com').replace('RELATIONALGAMES', 'Relational Games').replace('PAPOAPAPO', 'Papo a Papo')
+            translated_text = result.text.replace('Relacional Games', 'Relational Games').replace('Papo para Papo', 'Papo a Papo').replace('RELATIONALGAMES', 'Relational Games').replace('PAPOAPAPO', 'Papo a Papo')
+            for index, url in enumerate(urls):
+                translated_text = translated_text.replace(
+                    'URLPLACEHOLDER%d' % index, url)
             
             # Store in cache
             _translation_cache[cache_key] = translated_text
@@ -93,6 +106,18 @@ class Game(http.Controller):
     def _translate_game_content(self, game, target_lang):
         """Translate game content including card text and UI elements - FAST parallel version"""
         try:
+            # The /game route is not a website route, so the env
+            # language stays the public user's (en_US) whatever
+            # language was selected on the site. Translatable
+            # fields (deck name, cardText) would then be read in
+            # en_US: a card edited in Portuguese, e.g. with a
+            # www. link added, played as its older English text
+            # without the link. Rebind the game to the selected
+            # language so stored texts are read as edited.
+            full_lang = {'pt': 'pt_PT', 'en': 'en_US'}.get(
+                (target_lang or 'en')[:2], target_lang)
+            if game and hasattr(game, 'with_context'):
+                game = game.with_context(lang=full_lang)
             # Create a wrapper object that preserves the original game
             class GameWrapper:
                 def __init__(self, original_game):
