@@ -16,6 +16,10 @@ _logger = logging.getLogger(__name__)
 # Simple in-memory cache for translations (cleared on server restart)
 _translation_cache = {}
 
+# (target_url, utm_source_name) -> '/r/<code>' for card links already
+# resolved through the Link Tracker (cleared on server restart)
+_tracker_cache = {}
+
 
 class Game(http.Controller):
 
@@ -47,13 +51,103 @@ class Game(http.Controller):
         return 'en'
 
 
-    def _linkify(self, text):
+    def _utm_record(self, model, name):
+        record = request.env[model].sudo().search(
+            [('name', '=', name)], limit=1)
+        return record or request.env[model].sudo().create(
+            {'name': name})
+
+    def _tracked_url(self, target, deck=None):
+        """Return the Link Tracker short URL for a card link.
+
+        Every link converted in a card gets a corresponding
+        link.tracker entry (created on first conversion, reused
+        afterwards) and the link presented in the card is the
+        tracker one (/r/<code>), so clicks are counted. Links
+        that already are tracker links (e.g. the donation and
+        Papo shop system links) are left as they are. Any
+        failure falls back to the original target: a card must
+        never break because tracking failed.
+        """
+        # Already a tracker link: relationalgames.com/r/<code>
+        if re_lib.search(r'(?:^|//|www\.)[\w.-]+/r/[\w-]+', target) \
+                or target.startswith('/r/'):
+            return target
+        source_name = 'deck-%s' % deck.id if deck and deck.id \
+            else 'card-link'
+        cache_key = (target, source_name)
+        if cache_key in _tracker_cache:
+            return _tracker_cache[cache_key]
+        try:
+            if 'link.tracker' not in request.env:
+                return target
+            campaign = self._utm_record(
+                'utm.campaign', 'relational-games-cards')
+            medium = self._utm_record('utm.medium', 'card')
+            source = self._utm_record('utm.source', source_name)
+            domain = [('url', '=', target),
+                      ('campaign_id', '=', campaign.id),
+                      ('medium_id', '=', medium.id),
+                      ('source_id', '=', source.id)]
+            Tracker = request.env['link.tracker'].sudo()
+            tracker = Tracker.search(domain, limit=1)
+            if not tracker:
+                title = 'Card link: %s' % target
+                if deck and deck.name:
+                    title = '%s (%s)' % (title, deck.name)
+                try:
+                    tracker = Tracker.create({
+                        'url': target,
+                        # Title given so Odoo does not fetch the
+                        # target page to guess one.
+                        'title': title[:255],
+                        'label': 'card-link',
+                        'campaign_id': campaign.id,
+                        'medium_id': medium.id,
+                        'source_id': source.id,
+                    })
+                except Exception:
+                    # A parallel render may have created it first
+                    # (unique url+campaign+medium+source).
+                    tracker = Tracker.search(domain, limit=1)
+                    if not tracker:
+                        raise
+            code = tracker.code
+            if not code:
+                return target
+            tracked = '/r/%s' % code
+            _tracker_cache[cache_key] = tracked
+            return tracked
+        except Exception:
+            _logger.warning(
+                'Link Tracker entry failed for card link %s',
+                target, exc_info=True)
+            return target
+
+    def _linkify(self, text, deck=None):
         if not text:
             return text
         escaped = html_lib.escape(text)
-        return re_lib.sub(r'((?:https?://)?(?:www\.)?[\w-]+\.[a-z]{2,}(?:/[^\s<]*)?)',
-            lambda m: '<a href="%s" target="_blank" rel="noopener">%s</a>' % (
-                m.group(1) if m.group(1).startswith('http') else 'https://' + m.group(1), m.group(1)), escaped)
+
+        def _anchor(match):
+            shown = match.group(1)
+            # Sentence punctuation glued to a path is not part
+            # of the link.
+            trailing = ''
+            while shown and shown[-1] in '.,;:!?)':
+                trailing = shown[-1] + trailing
+                shown = shown[:-1]
+            target = shown if shown.startswith('http') \
+                else 'https://' + shown
+            href = self._tracked_url(
+                html_lib.unescape(target), deck=deck)
+            return '<a href="%s" target="_blank" ' \
+                'rel="noopener">%s</a>%s' % (
+                    html_lib.escape(href, quote=True), shown, trailing)
+
+        return re_lib.sub(
+            r'(?<![\w@])((?:https?://)?(?:www\.)?[\w-]+\.[a-z]{2,}'
+            r'(?:/[^\s<]*)?)', _anchor, escaped)
 
     def _translate_text(self, text, target_lang):
         """Single text translation worker function with caching"""
@@ -211,7 +305,7 @@ class Game(http.Controller):
                         def __init__(self, original_card, translated_text):
                             self._original_card = original_card
                             self.cardText = translated_text
-                            self.cardText_html = outer._linkify(translated_text)
+                            self.cardText_html = outer._linkify(translated_text, deck=game.deck if game else None)
                         
                         def __getattr__(self, name):
                             return getattr(self._original_card, name)
@@ -233,7 +327,7 @@ class Game(http.Controller):
                         def __init__(self, original_card):
                             self._original_card = original_card
                             self.cardText = original_card.cardText
-                            self.cardText_html = outer._linkify(original_card.cardText)
+                            self.cardText_html = outer._linkify(original_card.cardText, deck=game.deck if game else None)
                         def __getattr__(self, name):
                             return getattr(self._original_card, name)
                     wrapped_game.currentCard = CardWrapper(game.currentCard)
@@ -245,7 +339,8 @@ class Game(http.Controller):
                         self._original_card = original_card
                         self.cardText = original_card.cardText
                         self.cardText_html = outer._linkify(
-                            original_card.cardText)
+                            original_card.cardText,
+                            deck=game.deck if game else None)
                     def __getattr__(self, name):
                         return getattr(self._original_card, name)
                 wrapped_game.currentCard = OriginalCardWrapper(

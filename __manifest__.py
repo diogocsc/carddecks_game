@@ -4,7 +4,7 @@
 
     'name' : 'Card Decks Game',
 
-    'version' : '16.0.0.0.7',
+    'version' : '16.0.0.1.0',
 
     "author": "Diogo Cordeiro",
 
@@ -27,7 +27,7 @@ With this module you can configure decks of cards and play them
 
     'website': 'https://github.com/diogocsc/carddecks_game',
 
-    'depends' : ["web", "carddecks"],
+    'depends' : ["web", "carddecks", "link_tracker"],
 
     'data': [
 
